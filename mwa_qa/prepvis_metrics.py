@@ -1,6 +1,7 @@
 from mwa_qa.read_uvfits import UVfits
 from mwa_qa.read_metafits import Metafits
 from mwa_qa import json_utils as ju
+from mwa_qa import tile_comb
 from collections import OrderedDict
 import numpy as np
 import pylab
@@ -478,7 +479,9 @@ class PrepvisMetrics(object):
 
     def run_metrics(self, split_autos=False, cable_flavor=False,
                     group_by=None, min_group_size=MIN_GROUP_SIZE,
-                    dead_rms_threshold=DEAD_RMS_THRESHOLD):
+                    dead_rms_threshold=DEAD_RMS_THRESHOLD, comb=True,
+                    comb_z_threshold=tile_comb.Z_THRESHOLD,
+                    comb_min_frac=tile_comb.MIN_FRAC):
         """
         - split_autos : score Tile* and Hex* separately (legacy behaviour)
         - cable_flavor : shorthand for group_by='flavour'
@@ -486,6 +489,13 @@ class PrepvisMetrics(object):
           or 'auto' to pick whichever best explains this observation's spread
         - dead_rms_threshold : tiles in a group too small to score are still
           flagged below this RMS
+        - comb : also flag tiles that add a comb at multiples of 781.25 ns to
+          their cross-correlations (see tile_comb.py). The autocorrelations
+          above do not show it, so it needs the cross-correlations, which are
+          already in memory
+        - comb_z_threshold, comb_min_frac : a tile is flagged if its score is
+          above the first and more than the second share of its baselines
+          score above 2
         """
         if group_by is None and cable_flavor:
             group_by = 'flavour'
@@ -626,6 +636,9 @@ class PrepvisMetrics(object):
             self.metrics[p]['BAD_ANTS'] = list(
                 itertools.chain.from_iterable(bad_ants))
 
+        if comb:
+            self._run_comb(comb_z_threshold, comb_min_frac)
+
         # combining bad antennas from both pols to determine if the observation
         # should be considered for processing or not.
         # If %bad_ants > 50, obs is discarded
@@ -636,6 +649,61 @@ class PrepvisMetrics(object):
         self.metrics['BAD_ANTS_PERCENT'] = percent_bdants
         self.metrics['STATUS'] = 'GOOD' if percent_bdants < 50 else 'BAD'
         self.metrics['THRESHOLD'] = self.cutoff_threshold
+
+    def _run_comb(self, z_threshold, min_frac):
+        """
+        Flag tiles that add a comb at multiples of 781.25 ns to every baseline
+        they are on (tile_comb.py), and record every tile's score under
+        TILE_COMB. Never raises: a check that cannot run says why in STATUS.
+        """
+        info = OrderedDict()
+        info['Z_THRESHOLD'] = z_threshold
+        info['MIN_FRAC'] = min_frac
+        info['ORDERS'] = list(tile_comb.COMB_ORDERS)
+        info['COMB_ANTS'] = []
+        self.metrics['TILE_COMB'] = info
+        try:
+            found, status = tile_comb.steps_from_uvfits(self.uvf)
+            info['STATUS'] = status
+            if found is None:
+                return
+            steps, vis, ok, ant1, ant2, length = found
+            scores, listed = tile_comb.find_comb_tiles(
+                vis, ok, ant1, ant2, length, self.uvf.channel_width,
+                z_threshold=z_threshold, min_frac=min_frac)
+        except Exception as e:
+            info['STATUS'] = 'error: %s: %s' % (type(e).__name__, e)
+            return
+        info['STEPS'] = steps
+        annumbers = np.asarray(self.metrics['ANNUMBERS'])
+        tiles = []
+        for annumber in annumbers:
+            rec = OrderedDict(ANNUMBER=int(annumber))
+            for i, p in enumerate(['XX', 'YY']):
+                z, frac, nbl = scores[i].get(int(annumber), (None, None, 0))
+                rec[p] = z
+                rec[p + '_FRAC'] = frac
+                rec[p + '_NBL'] = nbl
+            tiles.append(rec)
+        info['TILES'] = tiles
+        comb_ants = set()
+        for i, p in enumerate(['XX', 'YY']):
+            ants = [a for a in listed[i] if a in annumbers]
+            inds = [int(np.where(annumbers == a)[0][0]) for a in ants]
+            self._record_flags(
+                p, inds, 'tile_comb',
+                ['score %.1f, %.0f%% of %d baselines above 2'
+                 % (scores[i][a][0], 100 * scores[i][a][1], scores[i][a][2])
+                 for a in ants])
+            have = set(int(a) for a in self.metrics[p]['BAD_ANTS'])
+            self.metrics[p]['BAD_ANTS'] = list(self.metrics[p]['BAD_ANTS']) \
+                + [a for a in ants if a not in have]
+            comb_ants.update(ants)
+        info['COMB_ANTS'] = sorted(int(a) for a in comb_ants)
+        info['MAX_TILE_Z'] = {
+            p: max([s[0] for s in scores[i].values() if s[0] is not None]
+                   or [None])
+            for i, p in enumerate(['XX', 'YY'])}
 
     def write_to(self, outfile=None):
         if outfile is None:
