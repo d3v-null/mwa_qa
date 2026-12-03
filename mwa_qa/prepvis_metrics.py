@@ -667,14 +667,15 @@ class PrepvisMetrics(object):
             info['STATUS'] = status
             if found is None:
                 return
-            steps, vis, ok, ant1, ant2, length = found
+            steps, sums, counts, ant1, ant2, length = found
             scores, listed = tile_comb.find_comb_tiles(
-                vis, ok, ant1, ant2, length, self.uvf.channel_width,
+                sums, counts, ant1, ant2, length, self.uvf.channel_width,
                 z_threshold=z_threshold, min_frac=min_frac)
         except Exception as e:
             info['STATUS'] = 'error: %s: %s' % (type(e).__name__, e)
             return
         info['STEPS'] = steps
+        info['N_STEPS'] = len(steps)
         annumbers = np.asarray(self.metrics['ANNUMBERS'])
         tiles = []
         for annumber in annumbers:

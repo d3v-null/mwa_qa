@@ -10,8 +10,9 @@ The autocorrelations the rest of prepvis_metrics looks at do not show it.
 
 The test, per polarisation:
 
-1. use a few time steps that have data (the signal is steady, so the first few
-   are enough).
+1. use every time step that has data. The signal is steady, so more steps only
+   average the noise down: a comb a tenth of the thermal noise per sample is
+   found with 8 steps, one a fiftieth with all 58 of a two minute observation.
 2. for each baseline shorter than max_baseline_m, remove the smooth sky with a
    running mean over about one coarse channel and form the cross power of the
    mean of the even steps with the mean of the odd steps. Thermal noise is
@@ -26,8 +27,8 @@ The test, per polarisation:
    that injects the comb raises all of its baselines; one bad partner raises
    only one of a good tile's baselines, which the median ignores.
 
-On 13 observations from 12 nights normal tiles score 0.2 to 0.5; the four tiles
-above scored 10 to 25.
+On 13 observations from 12 nights normal tiles score 0.2 to 0.5, whether 8 or
+all steps are used; the four tiles above scored 10 to 33.
 """
 from collections import OrderedDict
 
@@ -49,10 +50,10 @@ MIN_BASELINES = 20
 # must have a score above 2
 Z_THRESHOLD = 3.0
 MIN_FRAC = 0.5
-# time steps used (even), and how many leading steps are looked through for
-# ones with data
-N_STEPS = 8
-SCAN_STEPS = 60
+# most time steps to use (None: every one with data), and how many leading
+# steps are looked through for ones with data (None: all)
+N_STEPS = None
+SCAN_STEPS = None
 
 
 def _running_mean(x, ok, width):
@@ -148,73 +149,71 @@ def tile_scores(z, ant1, ant2, min_baselines=MIN_BASELINES):
 
 def select_steps(valid_fraction, n_steps=N_STEPS):
     """
-    The leading time steps worth using: those with data, in time order. A step
-    is worth using if more than a fifth of it and more than half of the best
-    step is unflagged. Returns an even number of them, at most n_steps.
+    The time steps worth using: those with data, in time order. A step is worth
+    using if more than a fifth of it and more than half of the best step is
+    unflagged. Returns an even number of them, at most n_steps (None: all).
     """
     fracs = np.asarray(valid_fraction, dtype=float)
     if len(fracs) == 0:
         return []
     good = [int(t) for t, f in enumerate(fracs)
             if f > 0.2 and f > 0.5 * fracs.max()]
-    good = good[:n_steps - n_steps % 2]
+    if n_steps is not None:
+        good = good[:n_steps]
     return good[:len(good) - len(good) % 2]
 
 
-def find_comb_tiles(vis, ok, ant1, ant2, length_m, chan_hz,
-                    max_baseline_m=MAX_BASELINE_M, orders=COMB_ORDERS,
-                    half_width=HALF_WIDTH, margin_ns=MARGIN_NS,
-                    min_baselines=MIN_BASELINES, z_threshold=Z_THRESHOLD,
-                    min_frac=MIN_FRAC):
+def find_comb_tiles(sums, counts, ant1, ant2, length_m, chan_hz,
+                    orders=COMB_ORDERS, half_width=HALF_WIDTH,
+                    margin_ns=MARGIN_NS, min_baselines=MIN_BASELINES,
+                    z_threshold=Z_THRESHOLD, min_frac=MIN_FRAC):
     """
-    - vis : (nsteps, nbl, nchan, npol) complex, the steps to use, nsteps even
-    - ok : same shape, True where the sample is unflagged
+    - sums : (2, nbl, nchan, npol) complex, the sum of the even steps and of
+      the odd steps of the unflagged samples, over the baselines to test
+    - counts : same shape, how many samples went into each sum
     - ant1, ant2 : (nbl,) antenna numbers of each baseline
     - length_m : (nbl,) baseline lengths in metres
     - chan_hz : fine channel width
 
-    Returns {pol index: {antenna number: (score, share above 2, nbl)}}, and
-    the antenna numbers listed for each pol, as a tuple.
+    Returns ({pol index: {antenna number: (score, share above 2, nbl)}},
+    {pol index: antenna numbers listed}).
     """
-    sel = (ant1 != ant2) & (length_m < max_baseline_m)
     scores = {}
     listed = {}
-    for pol in range(vis.shape[-1]):
-        sums = []
-        counts = []
-        for parity in range(2):
-            # step by step: indexing with a mask and an integer at once would
-            # move the mask's axis to the front
-            v = vis[parity::2][:, sel][..., pol]
-            o = ok[parity::2][:, sel][..., pol]
-            n = o.sum(axis=0)
-            sums.append(np.where(o, v, 0).sum(axis=0) / np.maximum(n, 1))
-            counts.append((n > 0).astype(np.float32))
-        z = baseline_scores(sums[0], sums[1], counts[0], counts[1],
-                            length_m[sel], chan_hz, orders, half_width,
-                            margin_ns)
-        scores[pol] = tile_scores(z, ant1[sel], ant2[sel], min_baselines)
+    for pol in range(sums.shape[-1]):
+        means = [sums[k, :, :, pol] / np.maximum(counts[k, :, :, pol], 1)
+                 for k in range(2)]
+        has = [(counts[k, :, :, pol] > 0).astype(np.float32)
+               for k in range(2)]
+        z = baseline_scores(means[0], means[1], has[0], has[1], length_m,
+                            chan_hz, orders, half_width, margin_ns)
+        scores[pol] = tile_scores(z, ant1, ant2, min_baselines)
         listed[pol] = sorted(
             t for t, (zt, frac, _) in scores[pol].items()
             if zt is not None and zt > z_threshold and frac > min_frac)
     return scores, listed
 
 
-def steps_from_uvfits(uvf, n_steps=N_STEPS, scan=SCAN_STEPS, pols=(0, 1)):
+def steps_from_uvfits(uvf, n_steps=N_STEPS, scan=SCAN_STEPS, pols=(0, 1),
+                      max_baseline_m=MAX_BASELINE_M):
     """
-    Pick the steps to use from a read_uvfits.UVfits, which holds the whole data
-    array in memory, so this reads nothing more.
+    Sum the even and the odd time steps that have data, from a
+    read_uvfits.UVfits, which holds the whole data array in memory, so this
+    reads nothing more. One step at a time, so it needs no more memory than
+    the sums.
 
-    Returns ((steps, vis, ok, ant1, ant2, length_m), 'ok'), or (None, reason)
-    if there are not enough steps with data. vis and ok are (nsteps, nbl,
-    nchan, npol) over the baselines every chosen step has.
+    Returns ((steps, sums, counts, ant1, ant2, length_m), 'ok'), or
+    (None, reason) if there are not enough steps with data. The arrays are
+    for the cross-correlations shorter than max_baseline_m that every chosen
+    step has, as find_comb_tiles takes them.
     """
     times = np.asarray(uvf.unique_times)
-    scan = min(scan, len(times))
-    n_rows = len(uvf.time_array)
-    shape = (n_rows, uvf.Nchan, uvf.Npols)
+    if scan is not None:
+        times = times[:scan]
+    shape = (len(uvf.time_array), uvf.Nchan, uvf.Npols)
     weights = np.asarray(uvf.weights_array).reshape(shape)
-    rows = [np.nonzero(uvf.time_array == times[t])[0] for t in range(scan)]
+    pols = list(pols)
+    rows = [np.nonzero(uvf.time_array == t)[0] for t in times]
     full = max(len(r) for r in rows)
     fracs = []
     for r in rows:
@@ -225,31 +224,34 @@ def steps_from_uvfits(uvf, n_steps=N_STEPS, scan=SCAN_STEPS, pols=(0, 1)):
             fracs.append(0.0)
             continue
         w = weights[r[::max(1, len(r) // 256)]]
-        fracs.append(float(np.mean(w[..., list(pols)] > 0)))
+        fracs.append(float(np.mean(w[..., pols] > 0)))
     steps = select_steps(fracs, n_steps)
     if len(steps) < 4:
-        return None, 'only %d time steps with data in the first %d' % (
-            len(steps), scan)
+        return None, 'only %d time steps with data in %d' % (
+            len(steps), len(times))
     # baselines in common to the chosen steps, in a fixed order
     bl = np.asarray(uvf.baseline_array)
     common = None
     for t in steps:
         ids = bl[rows[t]]
         common = ids if common is None else np.intersect1d(common, ids)
-    data = np.asarray(uvf.data_array).reshape(shape)
-    vis = []
-    ok = []
-    for t in steps:
-        order = np.argsort(bl[rows[t]])
-        r = rows[t][order]
-        r = r[np.isin(bl[r], common)]
-        v = data[r][..., list(pols)]
-        vis.append(v)
-        ok.append((weights[r][..., list(pols)] > 0) & np.isfinite(v))
-    first = rows[steps[0]]
-    first = first[np.argsort(bl[first])]
-    first = first[np.isin(bl[first], common)]
+
+    def ordered(t):
+        r = rows[t][np.argsort(bl[rows[t]])]
+        return r[np.isin(bl[r], common)]
+
+    first = ordered(steps[0])
     ant1 = np.asarray(uvf.ant_1_array)[first]
     ant2 = np.asarray(uvf.ant_2_array)[first]
     length = np.linalg.norm(np.asarray(uvf.uvw_array)[first, :2], axis=1)
-    return (steps, np.stack(vis), np.stack(ok), ant1, ant2, length), 'ok'
+    sel = (ant1 != ant2) & (length < max_baseline_m)
+    data = np.asarray(uvf.data_array).reshape(shape)
+    sums = np.zeros((2, int(sel.sum()), uvf.Nchan, len(pols)), np.complex64)
+    counts = np.zeros(sums.shape, np.float32)
+    for k, t in enumerate(steps):
+        r = ordered(t)[sel]
+        v = data[r][..., pols]
+        o = (weights[r][..., pols] > 0) & np.isfinite(v)
+        sums[k % 2] += np.where(o, v, 0)
+        counts[k % 2] += o
+    return (steps, sums, counts, ant1[sel], ant2[sel], length[sel]), 'ok'

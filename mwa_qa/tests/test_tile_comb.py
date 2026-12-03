@@ -94,23 +94,40 @@ class TestSelectSteps(unittest.TestCase):
         steps = tile_comb.select_steps([0, 0.9, 0.9, 0.9, 0.9, 0.9], n_steps=8)
         self.assertEqual(steps, [1, 2, 3, 4])
 
+    def test_default_uses_every_step_with_data(self):
+        steps = tile_comb.select_steps([0] + [0.9] * 20)
+        self.assertEqual(steps, list(range(1, 21)))
+
     def test_nothing(self):
         self.assertEqual(tile_comb.select_steps([]), [])
         self.assertEqual(tile_comb.select_steps([0, 0, 0]), [])
 
 
 class TestStepsFromUvfits(unittest.TestCase):
-    def test_arrays(self):
+    def test_sums(self):
         found, status = tile_comb.steps_from_uvfits(FakeUVfits())
         self.assertEqual(status, 'ok')
-        steps, vis, ok, ant1, ant2, length = found
-        self.assertEqual(steps, [1, 2, 3, 4, 5, 6, 7, 8])
-        nbl = N_ANT * (N_ANT + 1) // 2
-        self.assertEqual(vis.shape, (8, nbl, N_CHAN, 2))
-        self.assertEqual(ok.shape, vis.shape)
-        self.assertTrue(ok.all())
-        self.assertEqual(len(ant1), nbl)
-        self.assertEqual(len(length), nbl)
+        steps, sums, counts, ant1, ant2, length = found
+        # 12 steps, the first flagged, and an even number of the rest
+        self.assertEqual(steps, list(range(1, 11)))
+        n_cross = N_ANT * (N_ANT - 1) // 2
+        self.assertEqual(sums.shape, (2, n_cross, N_CHAN, 2))
+        self.assertEqual(counts.shape, sums.shape)
+        # 5 even and 5 odd steps, every sample unflagged
+        self.assertTrue((counts == 5).all())
+        self.assertTrue((ant1 != ant2).all())
+        self.assertEqual(len(length), n_cross)
+
+    def test_limit_on_steps(self):
+        found, _ = tile_comb.steps_from_uvfits(FakeUVfits(), n_steps=4)
+        self.assertEqual(found[0], [1, 2, 3, 4])
+        self.assertTrue((found[2] == 2).all())
+
+    def test_long_baselines_are_left_out(self):
+        found, _ = tile_comb.steps_from_uvfits(FakeUVfits(),
+                                               max_baseline_m=30.0)
+        self.assertTrue((found[5] < 30.0).all())
+        self.assertLess(len(found[5]), N_ANT * (N_ANT - 1) // 2)
 
     def test_not_enough_steps(self):
         found, status = tile_comb.steps_from_uvfits(
@@ -120,10 +137,11 @@ class TestStepsFromUvfits(unittest.TestCase):
 
 
 class TestFindCombTiles(unittest.TestCase):
-    def run_comb(self, **kwargs):
-        found, _ = tile_comb.steps_from_uvfits(FakeUVfits(**kwargs))
-        steps, vis, ok, ant1, ant2, length = found
-        return tile_comb.find_comb_tiles(vis, ok, ant1, ant2, length,
+    def run_comb(self, n_steps=None, **kwargs):
+        found, _ = tile_comb.steps_from_uvfits(FakeUVfits(**kwargs),
+                                               n_steps=n_steps)
+        steps, sums, counts, ant1, ant2, length = found
+        return tile_comb.find_comb_tiles(sums, counts, ant1, ant2, length,
                                          CHAN_HZ)
 
     def test_finds_the_tile(self):
@@ -137,6 +155,13 @@ class TestFindCombTiles(unittest.TestCase):
         # about a tenth of the noise per sample is still found
         _, listed = self.run_comb(comb_tile=COMB_TILE, amp=0.15)
         self.assertEqual(listed[0], [COMB_TILE])
+
+    def test_more_steps_find_a_weaker_comb(self):
+        # the same comb in the same noise: 4 steps cannot see it, every step can
+        _, few = self.run_comb(n_steps=4, comb_tile=COMB_TILE, amp=0.09)
+        _, many = self.run_comb(comb_tile=COMB_TILE, amp=0.09)
+        self.assertEqual(few[0], [])
+        self.assertEqual(many[0], [COMB_TILE])
 
     def test_clean_data_flags_nothing(self):
         scores, listed = self.run_comb()
