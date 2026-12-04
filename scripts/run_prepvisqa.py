@@ -3,6 +3,7 @@ from argparse import ArgumentParser
 from pathlib import Path
 from mwa_qa.prepvis_metrics import (PrepvisMetrics, GROUPING_STRATEGIES,
                                     MIN_GROUP_SIZE, DEAD_RMS_THRESHOLD)
+from mwa_qa.tile_comb import Z_THRESHOLD, MIN_FRAC
 
 parser = ArgumentParser(description="QA for MWA UVFITS visibility data")
 parser.add_argument('uvfits', type=Path, help='UVFITS visibility file')
@@ -40,6 +41,14 @@ parser.add_argument('--min_group_size', type=int, default=MIN_GROUP_SIZE,
 parser.add_argument('--dead_rms_threshold', type=float, default=DEAD_RMS_THRESHOLD,
                     help='Tiles in a group too small to score are still flagged below this RMS. '
                          'Default %(default)s.')
+parser.add_argument('--no_comb', dest='comb', action='store_false',
+                    help='Skip the check for tiles that add a comb at multiples of 781.25 ns '
+                         '(1 / 1.28 MHz) to their cross-correlations. It is on by default and '
+                         'flags the tiles it finds.')
+parser.add_argument('--comb_z_threshold', type=float, default=Z_THRESHOLD,
+                    help='A tile is a comb tile if its score is above this. Default %(default)s.')
+parser.add_argument('--comb_min_frac', type=float, default=MIN_FRAC,
+                    help='and more than this share of its baselines score above 2. Default %(default)s.')
 parser.add_argument('--save_flags', action='store_true', default=None, required=False,
                     help='Also write a tsv of every tile with whether it was flagged and why')
 parser.add_argument('--save_spectra', action='store_true', default=None, required=False,
@@ -52,7 +61,9 @@ m = PrepvisMetrics(str(args.uvfits), str(args.metafits),
                    niter=args.niter)
 m.run_metrics(split_autos=args.split, cable_flavor=args.cable_flavor,
               group_by=args.group_by, min_group_size=args.min_group_size,
-              dead_rms_threshold=args.dead_rms_threshold)
+              dead_rms_threshold=args.dead_rms_threshold, comb=args.comb,
+              comb_z_threshold=args.comb_z_threshold,
+              comb_min_frac=args.comb_min_frac)
 m.write_to(args.out)
 if args.save_flags:
     flags_out = None if args.out is None else args.out.replace('.json', '_flags.tsv')

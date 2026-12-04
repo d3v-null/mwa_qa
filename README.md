@@ -23,6 +23,25 @@ Prepvis QA can also score tiles within cable-flavour groups instead of against
 the whole array (`run_prepvisqa.py --cable_flavor`), which avoids flagging an
 entire flavour whose signal-path gain differs from the majority's.
 
+Prepvis QA also looks for tiles that add lines at multiples of 781.25 ns
+(1 / 1.28 MHz, the coarse channel) to every baseline they are on. In a power
+spectrum these are horizontal ridges at multiples of 781 ns, flat in k_perp,
+and the autocorrelations the rest of the scoring uses do not show them. The
+check uses the cross-correlations of every time step that has data, which are
+already in memory, and adds about ten seconds. It is on by default: the tiles
+it finds go into `BAD_ANTS` and the flag table (reason `tile_comb`), and every
+tile's score is in the metrics json under `TILE_COMB`. See
+`mwa_qa/tile_comb.py` for the method.
+
+![How the tile comb check works](docs/tile_comb_walkthrough.png)
+
+The figure shows each step on synthetic data (`scripts/plot_tile_comb_walkthrough.py`
+redraws it by calling the module's own functions): average the even and the odd
+time steps and take out the smooth sky; multiply the two means' delay spectra
+together, so only what repeats in both survives; add up the power at the comb
+delays (coloured bands) and compare it with the same sum half way between them
+(orange bands); take the median over a tile's baselines.
+
 Helper scripts in `scripts/` convert results to CSV (`calqa_to_csv.py`,
 `imgqa_to_csv.py`), merge them (`merge_csvfiles.py`, `gsheet_to_csv.py`), and
 evaluate flagging thresholds (`eval_cutoff_threshold.py`,
@@ -54,6 +73,20 @@ run_prepvisqa.py birli_${obsid}_2s_40kHz.uvfits ${obsid}.metafits \
 plot_prepvisqa.py ${obsid}_prepvis_metrics.json --save \
     --out ${obsid}_prepvis_metrics_modz.png
 ```
+
+The tile comb check is on by default. To see what it found, or to switch it off
+or change what counts as a comb tile:
+
+```bash
+jq '.TILE_COMB | {STATUS, N_STEPS, COMB_ANTS, MAX_TILE_Z}' ${obsid}_prepvis_metrics.json
+run_prepvisqa.py ... --no_comb
+run_prepvisqa.py ... --comb_z_threshold 3 --comb_min_frac 0.5
+```
+
+A tile is a comb tile if its score is above `--comb_z_threshold` and more than
+`--comb_min_frac` of its baselines score above 2. Normal tiles score 0.2 to 0.5;
+HexS25 to HexS28 (antennas 116 to 119) scored 20 to 33 on EoR1 2025-09-24, 03:22
+to 04:38 AWST.
 
 ## Tests
 
