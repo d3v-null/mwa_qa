@@ -64,6 +64,21 @@ def _running_mean(x, ok, width):
     return num / np.maximum(den, 1e-6)
 
 
+def cross_power(even, odd, ok_even, ok_odd, chan_hz):
+    """
+    Cross power of the sky-subtracted even and odd means against delay, for
+    delays from zero up to half the delay range: (nbl, nchan // 2) real.
+    """
+    n_chan = even.shape[1]
+    width = max(3, int(round(COARSE_HZ / chan_hz)) + 1)
+    resid = [(v - _running_mean(v, ok, width)) * ok
+             for v, ok in ((even, ok_even), (odd, ok_odd))]
+    tap = blackmanharris(n_chan)
+    f_even = np.fft.fft(resid[0] * tap, axis=1)
+    f_odd = np.fft.fft(resid[1] * tap, axis=1)
+    return (f_even * f_odd.conj()).real[:, :n_chan // 2]
+
+
 def baseline_scores(even, odd, ok_even, ok_odd, length_m, chan_hz,
                     orders=COMB_ORDERS, half_width=HALF_WIDTH,
                     margin_ns=MARGIN_NS):
@@ -76,13 +91,7 @@ def baseline_scores(even, odd, ok_even, ok_odd, length_m, chan_hz,
     - length_m : (nbl,) baseline lengths
     """
     n_bl, n_chan = even.shape
-    width = max(3, int(round(COARSE_HZ / chan_hz)) + 1)
-    resid = [(v - _running_mean(v, ok, width)) * ok
-             for v, ok in ((even, ok_even), (odd, ok_odd))]
-    tap = blackmanharris(n_chan)
-    f_even = np.fft.fft(resid[0] * tap, axis=1)
-    f_odd = np.fft.fft(resid[1] * tap, axis=1)
-    cross = (f_even * f_odd.conj()).real[:, :n_chan // 2]
+    cross = cross_power(even, odd, ok_even, ok_odd, chan_hz)
     # comb spacing in delay bins, and the delay of one bin
     period = n_chan * chan_hz / COARSE_HZ
     bin_ns = 1e9 / (n_chan * chan_hz)

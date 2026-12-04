@@ -33,6 +33,15 @@ it finds go into `BAD_ANTS` and the flag table (reason `tile_comb`), and every
 tile's score is in the metrics json under `TILE_COMB`. See
 `mwa_qa/tile_comb.py` for the method.
 
+![How the tile comb check works](docs/tile_comb_walkthrough.png)
+
+The figure shows each step on synthetic data (`scripts/plot_tile_comb_walkthrough.py`
+redraws it by calling the module's own functions): average the even and the odd
+time steps and take out the smooth sky; multiply the two means' delay spectra
+together, so only what repeats in both survives; add up the power at the comb
+delays (coloured bands) and compare it with the same sum half way between them
+(orange bands); take the median over a tile's baselines.
+
 Helper scripts in `scripts/` convert results to CSV (`calqa_to_csv.py`,
 `imgqa_to_csv.py`), merge them (`merge_csvfiles.py`, `gsheet_to_csv.py`), and
 evaluate flagging thresholds (`eval_cutoff_threshold.py`,
