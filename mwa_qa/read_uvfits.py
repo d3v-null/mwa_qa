@@ -7,6 +7,8 @@ import numpy as np
 import os
 import copy
 
+from mwa_qa.remote import local_copy
+
 # speed of light
 c = 299_792_458
 
@@ -24,7 +26,8 @@ class UVfits(object):
         self.uvfits_path = uvfits_path
         # numbering of antennas, by default, starting number is 0
         self.antenna_convention = antenna_convention
-        with fits.open(self.uvfits_path) as hdus:
+        with local_copy(self.uvfits_path) as local_path, \
+                fits.open(local_path) as hdus:
             vis_hdu = hdus['PRIMARY']
 
             # get the data array
@@ -88,7 +91,7 @@ class UVfits(object):
                 self.antenna_numbers = np.arange(self.Nants)
                 ant_hdu = hdus['AIPS AN']
                 ant_hdu.data.field("NOSTA")[:] = self.antenna_numbers
-                hdus.writeto(self.uvfits_path, overwrite=True)
+                hdus.writeto(local_path, overwrite=True)
 
 
     def debug(self):

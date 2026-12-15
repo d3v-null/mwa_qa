@@ -6,7 +6,7 @@ from mwa_qa.vis_metrics import VisMetrics
 parser = ArgumentParser(description="QA for MWA UVFITS visibility data")
 parser.add_argument('--cutoff_threshold', type=float, default=3,
                     help='Cutoff threshold value for modified z-score to identify outliers.')
-parser.add_argument('uvfits', type=Path, help='UVFITS visibility file')
+parser.add_argument('uvfits', type=str, help='UVFITS visibility file, a path or an http(s) url')
 parser.add_argument('--out', help='json output path', type=str,
                     default=None, required=False)
 

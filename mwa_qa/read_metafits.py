@@ -3,6 +3,8 @@ from astropy.io import fits
 import numpy as np
 import warnings
 
+from mwa_qa.remote import local_copy
+
 
 class Metafits(object):
     def __init__(self, metafits, pol='X'):
@@ -16,7 +18,8 @@ class Metafits(object):
         """
         self.metafits = metafits
         self.pol = pol.upper()
-        with fits.open(self.metafits) as hdu:
+        with local_copy(self.metafits) as local_path, \
+                fits.open(local_path) as hdu:
             hdr = hdu['PRIMARY'].header
             self.lst = hdr['LST']
             self.ha = hdr['HA']

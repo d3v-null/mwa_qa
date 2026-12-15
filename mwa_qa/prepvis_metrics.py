@@ -41,6 +41,8 @@ class PrepvisMetrics(object):
         self.metafits_path = metafits_path
         self.uvf = UVfits(self.uvfits_path)
         self.meta = Metafits(self.metafits_path)
+        # outputs are named from the file name, which for a url is not a path
+        self.uvfits_path = ju.local_name(uvfits_path)
         self.ex_annumbers = ex_annumbers
         if edge_flagging == 'auto':
             edge_flagging = not getattr(self.meta, 'oversampled', False)
