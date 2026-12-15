@@ -59,3 +59,37 @@ def test_local_copy_leaves_a_path_alone(served_json):
     with local_copy(str(path)) as local:
         assert local == str(path)
     assert path.exists()
+
+
+def test_image_reads_from_url(tmp_path):
+    """Image takes a url, including the pixel to sky lookup, which has no file."""
+    import functools
+    import http.server
+    import threading
+    import numpy as np
+    from astropy.io import fits
+    from mwa_qa.read_image import Image
+
+    hdu = fits.PrimaryHDU(np.random.RandomState(0).normal(
+        size=(1, 1, 64, 64)).astype('float32'))
+    for key, value in (('OBJECT', 'obs'), ('DATE-OBS', '2026-01-01T00:00:00'),
+                       ('CDELT1', -0.01), ('CDELT2', 0.01), ('BMAJ', 0.05),
+                       ('BMIN', 0.04), ('BPA', 0.0), ('CRVAL4', -5.0),
+                       ('CTYPE1', 'RA---SIN'), ('CTYPE2', 'DEC--SIN'),
+                       ('CRVAL1', 60.0), ('CRVAL2', -30.0),
+                       ('CRPIX1', 32.0), ('CRPIX2', 32.0)):
+        hdu.header[key] = value
+    path = tmp_path / 'wsclean_1088806248_XX.fits'
+    hdu.writeto(path)
+    handler = functools.partial(
+        http.server.SimpleHTTPRequestHandler, directory=str(tmp_path))
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = 'http://127.0.0.1:%d/%s?X-Amz-Date=20261215' % (
+            server.server_port, path.name)
+        remote, local = Image(url), Image(str(path))
+    finally:
+        server.shutdown()
+    assert remote.rms == local.rms and remote.image_size == local.image_size
+    assert remote.src_pix((60.0, -30.0)) == local.src_pix((60.0, -30.0))

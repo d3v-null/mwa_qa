@@ -26,7 +26,7 @@ class ImgMetrics(object):
         for i, pc in enumerate(pol_convs):
             pol = pol_dict[pc]
             self.metrics[pol] = OrderedDict()
-            self.metrics[pol]['IMAGENAME'] = self.images[i].fitspath
+            self.metrics[pol]['IMAGENAME'] = ju.local_name(self.images[i].fitspath)
             self.metrics[pol]['IMAGE_ID'] = self.images[i].image_ID
             self.metrics[pol]['OBS-DATE'] = self.images[i].obsdate
             for src in srcnames:
@@ -50,5 +50,6 @@ class ImgMetrics(object):
 
     def write_to(self, outfile=None):
         if outfile is None:
-            outfile = self.images[0].fitspath.replace('.fits', '_metrics.json')
+            outfile = ju.local_name(self.images[0].fitspath).replace(
+                '.fits', '_metrics.json')
         ju.write_metrics(self.metrics, outfile)

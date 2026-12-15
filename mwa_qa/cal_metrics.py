@@ -272,5 +272,6 @@ class CalMetrics(object):
 
     def write_to(self, outfile=None):
         if outfile is None:
-            outfile = self.calfits_path.replace('.fits', '_cal_metrics.json')
+            outfile = ju.local_name(self.calfits_path).replace(
+                '.fits', '_cal_metrics.json')
         ju.write_metrics(self.metrics, outfile)

@@ -1,4 +1,6 @@
 from astropy.io import fits
+from mwa_qa import json_utils as ju
+from mwa_qa.remote import local_copy
 from astropy import wcs
 from astropy.modeling import models, fitting
 import numpy as np
@@ -14,7 +16,8 @@ class Image(object):
         self.fitspath = fitspath
         self.pix_box = pix_box
 
-        with fits.open(self.fitspath) as hdus:
+        with local_copy(self.fitspath) as local_path, \
+                fits.open(local_path) as hdus:
             img_hdu = hdus['PRIMARY']
 
             self.data_array = img_hdu.data
@@ -22,7 +25,7 @@ class Image(object):
             try:
                 self.image_ID = img_hdu.header['OBJECT']
             except KeyError:
-                image_id = int(''.join(filter(str.isdigit, fitspath)))
+                image_id = int(''.join(filter(str.isdigit, ju.url_basename(fitspath))))
                 self.image_ID = image_id
             self.obsdate = img_hdu.header['DATE-OBS']
             self.image_size = [img_hdu.header['NAXIS1'],
@@ -55,7 +58,7 @@ class Image(object):
 
     def src_pix(self, src_pos):
         ra, dec = src_pos
-        w = wcs.WCS(self.fitspath)
+        w = wcs.WCS(self.header)
         xpix, ypix = w.all_world2pix(ra, dec, 1, 0, 0)[:2]
         if (xpix > 0) and (xpix < self.image_size[0]):
             if (ypix > 0) and (ypix < self.image_size[0]):

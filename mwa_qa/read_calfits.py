@@ -1,4 +1,5 @@
 from mwa_qa.read_metafits import Metafits
+from mwa_qa.remote import local_copy
 from scipy.interpolate import CubicSpline
 from scipy import signal
 from astropy.io import fits
@@ -29,7 +30,8 @@ class CalFits(object):
                         an error.
         """
         self.calfits_path = calfits_path
-        with fits.open(calfits_path) as hdus:
+        with local_copy(calfits_path) as local_path, \
+                fits.open(local_path) as hdus:
             cal_hdu = hdus['SOLUTIONS']
             time_hdu = hdus['TIMEBLOCKS']
             result_hdu = hdus['RESULTS']
@@ -199,7 +201,8 @@ class CalFits(object):
         """
         Overwriting gain solutions
         """
-        with fits.open(self.calfits_path) as hdus:
+        with local_copy(self.calfits_path) as local_path, \
+                fits.open(local_path) as hdus:
             cal_hdu = hdus['SOLUTIONS']
             cal_hdu.data[:, :, :, ::2] = self.gain_array.real
             cal_hdu.data[:, :, :, 1::2] = self.gain_array.imag
