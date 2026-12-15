@@ -24,7 +24,7 @@ def obsid_from(metrics, path):
     obsid = str(metrics.get('OBSID', '')).strip()
     if obsid.isdigit():
         return obsid
-    found = re.search(r'\d{10}', os.path.basename(path))
+    found = re.search(r'\d{10}', ut.url_basename(path))
     return found.group(0) if found else (obsid or 'unknown')
 
 
@@ -49,6 +49,8 @@ parser.add_argument('--title', default=None, help='Plot title')
 
 args = parser.parse_args()
 metrics = ut.load_json(args.json)
+# outputs default to next to the json, or the working directory for a url
+out_base = ut.url_basename(args.json) if ut.is_url(args.json) else args.json
 antennas = metrics['ANNUMBERS']
 nants = metrics['NANTS']
 poor_ants_xx = metrics['XX']['BAD_ANTS']
@@ -82,7 +84,7 @@ ax.set_ylabel('RMS')
 ax.tick_params(labelsize=10, direction='in', length=4, width=2)
 if args.save:
     if args.figname is None:
-        figname = args.json.replace('.json', '_rms.png')
+        figname = out_base.replace('.json', '_rms.png')
     else:
         if args.figname.split('.')[-1] != 'png':
             figname = args.figname + '_rms.png'
@@ -130,7 +132,7 @@ ax.set_xlim(0, 128)
 ax.tick_params(labelsize=10, direction='in', length=4, width=2)
 if args.save:
     if args.figname is None:
-        figname = args.json.replace('.json', '_modz.png')
+        figname = out_base.replace('.json', '_modz.png')
     else:
         if args.figname.split('.')[-1] != 'png':
             figname = args.figname + '_modz.png'

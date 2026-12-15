@@ -1,4 +1,6 @@
 import json
+from urllib.parse import urlparse
+from urllib.request import urlopen
 import numpy as np
 
 
@@ -25,7 +27,27 @@ def write_metrics(metrics, filename):
         json.dump(metrics, outfile, indent=4, cls=NpEncoder)
 
 
-def load_json(filename):
+def is_url(path):
+    return urlparse(str(path)).scheme in ('http', 'https')
+
+
+def url_basename(path):
+    """
+    The file name of a path or a url. A presigned link such as the ones
+    `rclone link` makes carries a long query string, which is not part of the
+    name and would hide the obsid in it from anything that parses the name.
+    """
+    return urlparse(str(path)).path.rsplit('/', 1)[-1]
+
+
+def load_json(filename, timeout=60):
+    """
+    Read a json file from a local path or an http(s) url, e.g. the link
+    `rclone link mwaeor:<bucket>/<file>.json` prints.
+    """
+    if is_url(filename):
+        with urlopen(filename, timeout=timeout) as fl:
+            return json.load(fl)
     with open(filename, 'r') as fl:
         data = json.load(fl)
     return data

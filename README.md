@@ -55,6 +55,10 @@ plot_prepvisqa.py ${obsid}_prepvis_metrics.json --save \
     --out ${obsid}_prepvis_metrics_modz.png
 ```
 
+The plotting scripts also take a metrics json by http(s) url, such as the
+presigned link `rclone link <remote>:<bucket>/<obsid>_prepvis_metrics.json`
+prints. The plots are then written to the working directory.
+
 ## Tests
 
 ```bash

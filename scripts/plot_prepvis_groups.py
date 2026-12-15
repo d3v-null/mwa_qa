@@ -40,7 +40,7 @@ def obsid_from(metrics, path):
     obsid = str(metrics.get('OBSID', '')).strip()
     if obsid.isdigit():
         return obsid
-    found = re.search(r'\d{10}', os.path.basename(path))
+    found = re.search(r'\d{10}', ut.url_basename(path))
     return found.group(0) if found else (obsid or 'unknown')
 
 
@@ -116,7 +116,7 @@ def plot_xxyy(metrics, groups, colors, title, args):
     ax.legend(fontsize=8, loc='upper left')
     ax.tick_params(labelsize=10, direction='in', length=4, width=2)
     finish(fig, outname(args.figname, 'xxyy') or
-           args.json.replace('.json', '_xxyy.png'), args)
+           out_base.replace('.json', '_xxyy.png'), args)
 
 
 def coarse_boundaries(metrics, nchan):
@@ -185,7 +185,7 @@ def plot_spectra(metrics, groups, colors, spectra, title, args):
             axes[row][c].set_ylim(lo, hi)
     fig.tight_layout(rect=[0, 0, 1, 0.945])
     finish(fig, outname(args.figname, 'spectra') or
-           args.json.replace('.json', '_spectra.png'), args)
+           out_base.replace('.json', '_spectra.png'), args)
 
 
 parser = ArgumentParser(
@@ -204,6 +204,8 @@ parser.add_argument('--title', default=None, help='Plot title')
 
 args = parser.parse_args()
 metrics = ut.load_json(args.json)
+# outputs default to next to the json, or the working directory for a url
+out_base = ut.url_basename(args.json) if ut.is_url(args.json) else args.json
 annumbers = np.array(metrics['ANNUMBERS'])
 groups = np.array([str(g) for g in metrics.get(
     'GROUPS', ['ALL'] * len(annumbers))])
@@ -216,7 +218,7 @@ title = args.title or '%s   group_by=%s   %d/%d flagged' % (
 
 plot_xxyy(metrics, groups, colors, title, args)
 
-spectra_path = args.spectra or args.json.replace('.json', '_spectra.npz')
+spectra_path = args.spectra or out_base.replace('.json', '_spectra.npz')
 if os.path.exists(spectra_path):
     with np.load(spectra_path) as data:
         plot_spectra(metrics, groups, colors, data['spectra'], title, args)
