@@ -1,4 +1,5 @@
 from mwa_qa.read_uvfits import UVfits
+from mwa_qa.json_utils import local_name
 from mwa_qa import json_utils as ju
 from collections import OrderedDict
 from scipy import stats
@@ -36,6 +37,8 @@ class VisMetrics(object):
         warnings.filterwarnings("ignore")
         self.uvfits_path = uvfits_path
         self.uvf = UVfits(uvfits_path)
+        # outputs are named from the file name, which for a url is not a path
+        self.uvfits_path = local_name(uvfits_path)
         self.cutoff_threshold = cutoff_threshold
 
     def _initialize_metrics_dict(self):

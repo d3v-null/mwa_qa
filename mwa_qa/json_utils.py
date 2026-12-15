@@ -40,6 +40,14 @@ def url_basename(path):
     return urlparse(str(path)).path.rsplit('/', 1)[-1]
 
 
+def local_name(path):
+    """
+    A path to derive output names from: the file name for a url, which has
+    nowhere to write beside it, and the path itself otherwise.
+    """
+    return url_basename(path) if is_url(path) else path
+
+
 def load_json(filename, timeout=60):
     """
     Read a json file from a local path or an http(s) url, e.g. the link

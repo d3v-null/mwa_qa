@@ -5,8 +5,8 @@ from mwa_qa.prepvis_metrics import (PrepvisMetrics, GROUPING_STRATEGIES,
                                     MIN_GROUP_SIZE, DEAD_RMS_THRESHOLD)
 
 parser = ArgumentParser(description="QA for MWA UVFITS visibility data")
-parser.add_argument('uvfits', type=Path, help='UVFITS visibility file')
-parser.add_argument('metafits', type=Path, help='Metafits file')
+parser.add_argument('uvfits', type=str, help='UVFITS visibility file, a path or an http(s) url')
+parser.add_argument('metafits', type=str, help='Metafits file, a path or an http(s) url')
 parser.add_argument('--ex_annumbers', type=list, default=[],
                     help='List of antennas to be excluded. Default is empty')
 parser.add_argument('--edge_flagging', dest='edge_flagging', action='store_true', default='auto',

@@ -37,3 +37,25 @@ def test_url_basename_drops_the_query():
     assert ju.url_basename(url) == 'birli_1442000200_x.json'
     assert ju.url_basename('dir/birli_1.json') == 'birli_1.json'
     assert ju.is_url(url) and not ju.is_url('dir/birli_1.json')
+
+
+def test_local_copy_downloads_and_cleans_up(served_json, tmp_path, monkeypatch):
+    import os
+    from mwa_qa.remote import local_copy
+    path, url = served_json
+    cache = tmp_path / 'cache'
+    cache.mkdir()
+    monkeypatch.setenv('MWA_QA_CACHE_DIR', str(cache))
+    with local_copy(url + '?X-Amz-Signature=abc') as local:
+        assert os.path.basename(local) == path.name
+        assert open(local).read() == path.read_text()
+        assert os.path.dirname(local).startswith(str(cache))
+    assert os.listdir(cache) == []
+
+
+def test_local_copy_leaves_a_path_alone(served_json):
+    from mwa_qa.remote import local_copy
+    path, _ = served_json
+    with local_copy(str(path)) as local:
+        assert local == str(path)
+    assert path.exists()
