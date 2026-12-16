@@ -13,6 +13,12 @@ pol_dict = {'XX': 0, 'YY': 1, 'XY': 2, 'YX': 3}
 # score against: a median and a MAD taken over a handful of tiles is not a
 # usable reference, so anything smaller backs off to a coarser grouping.
 GROUPING_STRATEGIES = ['none', 'flavour', 'family', 'flavour+family', 'receiver']
+# what 'auto' chooses between. 'receiver' is left out on purpose: a receiver
+# serves 8 tiles, so every receiver group sits at the minimum size where the
+# MAD is a poor reference, and a receiver that is itself faulty takes all of its
+# tiles with it, leaving nothing in the group to stand out against. It can still
+# be asked for by name.
+AUTO_STRATEGIES = ['none', 'flavour', 'family', 'flavour+family']
 MIN_GROUP_SIZE = 8
 MIN_VARIANCE_EXPLAINED = 0.15
 # tiles in a group too small to score are still flagged below this RMS: no
@@ -344,7 +350,7 @@ class PrepvisMetrics(object):
         msw = (sst - ssb) / (n - k)
         return float((ssb - (k - 1) * msw) / (sst + msw))
 
-    def select_grouping(self, strategies=GROUPING_STRATEGIES,
+    def select_grouping(self, strategies=AUTO_STRATEGIES,
                         min_group_size=MIN_GROUP_SIZE,
                         min_variance_explained=MIN_VARIANCE_EXPLAINED):
         """

@@ -216,3 +216,24 @@ class TestPrepvisMetrics(unittest.TestCase):
         outfile = 'metrics.json'
         vis.write_to(outfile=outfile)
         self.assertTrue(os.path.exists(outfile))
+
+
+def test_auto_grouping_never_picks_receiver():
+    """
+    A receiver explaining the spread is a faulty receiver, not a reason to
+    score its tiles only against each other, so auto must not choose it.
+    """
+    import numpy as np
+    from mwa_qa.prepvis_metrics import PrepvisMetrics, AUTO_STRATEGIES
+    assert 'receiver' not in AUTO_STRATEGIES
+
+    pm = object.__new__(PrepvisMetrics)
+    rng = np.random.RandomState(0)
+    receivers = np.repeat(['Rx%d' % i for i in range(16)], 8)
+    gain = np.repeat(rng.uniform(0.5, 2.0, 16), 8)
+    amps = gain[None, :, None, None] * np.ones((1, 128, 32, 2))
+    pm.autos = lambda: amps
+    pm.grouping_labels = lambda strategy, size=8: (
+        receivers if strategy == 'receiver' else np.array(['ALL'] * 128))
+    best, scores = pm.select_grouping()
+    assert best != 'receiver' and 'receiver' not in scores
